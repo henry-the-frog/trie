@@ -1,73 +1,80 @@
-// Trie — prefix tree for autocomplete, word lookup, prefix search
+// trie.js — Prefix tree
 
 class TrieNode {
-  constructor() { this.children = new Map(); this.isEnd = false; this.value = undefined; this.count = 0; }
+  constructor() { this.children = new Map(); this.isEnd = false; this.count = 0; }
 }
 
 export class Trie {
   constructor() { this.root = new TrieNode(); this._size = 0; }
   get size() { return this._size; }
-  get isEmpty() { return this._size === 0; }
 
-  // Insert word (optionally with value)
-  insert(word, value = true) {
+  insert(word) {
     let node = this.root;
     for (const ch of word) {
       if (!node.children.has(ch)) node.children.set(ch, new TrieNode());
       node = node.children.get(ch);
       node.count++;
     }
-    if (!node.isEnd) this._size++;
-    node.isEnd = true;
-    node.value = value;
+    if (!node.isEnd) { node.isEnd = true; this._size++; }
     return this;
   }
 
-  // Search for exact word
   search(word) {
-    const node = this._traverse(word);
-    return node?.isEnd ? node.value : undefined;
+    const node = this._findNode(word);
+    return node?.isEnd === true;
   }
 
-  has(word) {
-    const node = this._traverse(word);
-    return node ? node.isEnd : false;
-  }
-
-  // Check if any word starts with prefix
   startsWith(prefix) {
-    return this._traverse(prefix) !== null;
+    return this._findNode(prefix) !== null;
   }
 
-  // Get all words with given prefix
+  delete(word) {
+    const path = [];
+    let node = this.root;
+    for (const ch of word) {
+      if (!node.children.has(ch)) return false;
+      path.push({ node, ch });
+      node = node.children.get(ch);
+    }
+    if (!node.isEnd) return false;
+    node.isEnd = false;
+    this._size--;
+
+    // Decrement counts and prune
+    for (let i = path.length - 1; i >= 0; i--) {
+      const { node: parent, ch } = path[i];
+      const child = parent.children.get(ch);
+      child.count--;
+      if (child.count === 0) parent.children.delete(ch);
+    }
+    return true;
+  }
+
+  // Find all words with given prefix
   autocomplete(prefix, limit = 10) {
-    const node = this._traverse(prefix);
+    const node = this._findNode(prefix);
     if (!node) return [];
     const results = [];
     this._collect(node, prefix, results, limit);
     return results;
   }
 
-  // Delete word
-  delete(word) {
-    if (!this.has(word)) return false;
-    let node = this.root;
-    for (const ch of word) {
-      node = node.children.get(ch);
-      node.count--;
-    }
-    node.isEnd = false;
-    node.value = undefined;
-    this._size--;
-    // Cleanup empty branches
-    this._cleanup(this.root, word, 0);
-    return true;
+  // Count words with given prefix
+  prefixCount(prefix) {
+    const node = this._findNode(prefix);
+    return node?.count || 0;
   }
 
-  // Count words with given prefix
-  countPrefix(prefix) {
-    const node = this._traverse(prefix);
-    return node ? node.count : 0;
+  // Longest common prefix of all words
+  longestCommonPrefix() {
+    let node = this.root;
+    let prefix = '';
+    while (node.children.size === 1 && !node.isEnd) {
+      const [ch, child] = [...node.children][0];
+      prefix += ch;
+      node = child;
+    }
+    return prefix;
   }
 
   // Get all words
@@ -77,23 +84,7 @@ export class Trie {
     return results;
   }
 
-  // Longest common prefix
-  longestCommonPrefix() {
-    let prefix = '';
-    let node = this.root;
-    while (node.children.size === 1 && !node.isEnd) {
-      const [ch, child] = [...node.children.entries()][0];
-      prefix += ch;
-      node = child;
-    }
-    return prefix;
-  }
-
-  // Clear
-  clear() { this.root = new TrieNode(); this._size = 0; }
-
-  // Internal: traverse to node at end of prefix
-  _traverse(prefix) {
+  _findNode(prefix) {
     let node = this.root;
     for (const ch of prefix) {
       if (!node.children.has(ch)) return null;
@@ -102,24 +93,11 @@ export class Trie {
     return node;
   }
 
-  // Internal: collect all words from a node
   _collect(node, prefix, results, limit) {
     if (results.length >= limit) return;
     if (node.isEnd) results.push(prefix);
     for (const [ch, child] of node.children) {
       this._collect(child, prefix + ch, results, limit);
-    }
-  }
-
-  // Internal: remove empty branches
-  _cleanup(node, word, depth) {
-    if (depth === word.length) return;
-    const ch = word[depth];
-    const child = node.children.get(ch);
-    if (!child) return;
-    this._cleanup(child, word, depth + 1);
-    if (!child.isEnd && child.children.size === 0) {
-      node.children.delete(ch);
     }
   }
 }
